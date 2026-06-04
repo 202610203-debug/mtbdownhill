@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D 마운틴 바이크 익스트림</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background-color: #87ceeb;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        canvas:focus {
+            outline: none;
+        }
+    </style>
+</head>
+<body class="relative text-white overflow-hidden">
+
+    <div id="canvas-container" class="w-full h-full absolute inset-0 z-0"></div>
+
+    <div class="absolute inset-0 pointer-events-none z-10 flex flex-col justify-between p-4 md:p-6">
+        
+        <div class="flex justify-between items-start w-full">
+            <div class="bg-slate-900/85 backdrop-blur-md p-4 rounded-2xl border border-slate-700/50 pointer-events-auto flex flex-col gap-1 shadow-2xl">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400 font-bold uppercase tracking-wider">Speed</span>
+                    <span id="speed-val" class="text-2xl font-black text-amber-400">0</span>
+                    <span class="text-xs text-slate-400">km/h</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400 font-bold uppercase tracking-wider">Distance</span>
+                    <span id="distance-val" class="text-lg font-bold text-slate-200">0</span>
+                    <span class="text-xs text-slate-400">m</span>
+                </div>
+                <div id="track-warning" class="hidden mt-2 bg-amber-600/30 border border-amber-500 text-amber-200 px-2.5 py-1 rounded-lg text-xs font-black animate-pulse flex items-center gap-1">
+                    <i class="fa-solid fa-triangle-exclamation"></i> 오프로드 진입! 안전 주행하세요
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2 items-end">
+                <div class="bg-emerald-950/85 backdrop-blur-md px-5 py-3 rounded-2xl border border-emerald-500/30 pointer-events-auto flex items-center gap-3 shadow-2xl">
+                    <div class="bg-emerald-500 p-2 rounded-xl text-emerald-950 flex items-center justify-center">
+                        <i class="fa-solid fa-coins text-lg"></i>
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-[10px] text-emerald-400 font-bold uppercase tracking-wider">CASH</span>
+                        <span id="cash-val" class="text-2xl font-black text-emerald-300">500</span>
+                    </div>
+                </div>
+                <div class="bg-indigo-950/85 backdrop-blur-md px-5 py-2 rounded-2xl border border-indigo-500/30 pointer-events-auto flex items-center gap-3 shadow-xl">
+                    <div class="flex flex-col text-right">
+                        <span class="text-[9px] text-indigo-400 font-bold tracking-wider">TRICK SCORE</span>
+                        <span id="score-val" class="text-xl font-bold text-indigo-200">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="absolute left-1/2 top-1/3 transform -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
+            <h1 id="air-trick-text" class="text-4xl md:text-6xl font-black italic text-yellow-400 drop-shadow-[0_4px_12px_rgba(234,179,8,0.5)] tracking-widest uppercase transition-all duration-100 scale-90 opacity-0">
+                BACKFLIP!
+            </h1>
+            <p id="air-combo-multiplier" class="text-lg md:text-2xl font-bold text-white italic drop-shadow-md mt-1 opacity-0">
+                x1.5 Combo
+            </p>
+        </div>
+
+        <div id="crash-overlay" class="hidden absolute inset-0 bg-red-950/80 backdrop-blur-sm flex flex-col justify-center items-center pointer-events-auto transition-opacity duration-300">
+            <div class="text-center p-8 bg-black/50 rounded-3xl border border-red-500/30 max-w-sm mx-4 shadow-2xl">
+                <div class="w-16 h-16 bg-red-500 rounded-full flex items-center justify-center mx-auto mb-4 text-white animate-pulse">
+                    <i class="fa-solid fa-skull-crossbones text-3xl"></i>
+                </div>
+                <h2 class="text-3xl font-black text-red-400 mb-2">충돌 발생!</h2>
+                <p class="text-slate-300 text-sm mb-4">자전거 제어 한계를 초과하여 넘어졌습니다.</p>
+                <p id="respawn-timer-text" class="text-amber-400 text-base font-black mb-6 animate-bounce">
+                    <i class="fa-solid fa-clock-rotate-left mr-1"></i> 2.0초 후 자동으로 복귀합니다...
+                </p>
+                <button id="restart-btn" class="w-full bg-gradient-to-r from-red-500 to-amber-500 hover:from-red-600 hover:to-amber-600 text-white font-bold py-3.5 px-6 rounded-xl shadow-lg transition transform hover:scale-105 active:scale-95 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-rotate-right"></i> 즉시 처음 위치로 복귀
+                </button>
+            </div>
+        </div>
+
+        <div class="flex justify-between items-end w-full">
+            
+            <div class="flex gap-2 pointer-events-auto">
+                <button id="garage-toggle-btn" class="bg-gradient-to-tr from-amber-500 to-yellow-400 hover:from-amber-600 hover:to-yellow-500 text-slate-950 font-black px-4 py-3 rounded-2xl flex flex-col items-center justify-center gap-1 shadow-lg transition transform hover:scale-105 active:scale-95 group">
+                    <i class="fa-solid fa-bicycle text-xl group-hover:bounce"></i>
+                    <span class="text-[11px] font-black tracking-tight">자전거 선택</span>
+                </button>
+                
+                <button id="upgrade-toggle-btn" class="bg-slate-900/90 hover:bg-slate-800 text-white border border-slate-700 px-4 py-3 rounded-2xl flex flex-col items-center justify-center gap-1 shadow-lg transition transform hover:scale-105 active:scale-95">
+                    <i class="fa-solid fa-wrench text-xl text-amber-400"></i>
+                    <span class="text-[11px] font-bold tracking-tight">성능 강화</span>
+                </button>
+
+                <button id="manual-reset-btn" class="bg-red-600/90 hover:bg-red-700 text-white font-bold px-4 py-3 rounded-2xl flex flex-col items-center justify-center gap-1 shadow-lg transition transform hover:scale-105 active:scale-95">
+                    <i class="fa-solid fa-arrow-rotate-left text-xl"></i>
+                    <span class="text-[11px] font-black tracking-tight">처음 위치로</span>
+                </button>
+            </div>
+
+            <div class="flex gap-2 pointer-events-auto md:hidden">
+                <div class="flex flex-col gap-2">
+                    <button id="btn-left" class="w-14 h-14 bg-slate-800/80 active:bg-slate-700 text-white rounded-full flex items-center justify-center text-lg font-bold border border-slate-600 shadow-lg select-none">
+                        <i class="fa-solid fa-arrow-left"></i>
+                    </button>
+                    <button id="btn-right" class="w-14 h-14 bg-slate-800/80 active:bg-slate-700 text-white rounded-full flex items-center justify-center text-lg font-bold border border-slate-600 shadow-lg select-none">
+                        <i class="fa-solid fa-arrow-right"></i>
+                    </button>
+                </div>
+                <div class="flex flex-col gap-2 justify-end">
+                    <button id="btn-pedal" class="w-16 h-16 bg-emerald-500/90 active:bg-emerald-600 text-slate-950 rounded-full flex flex-col items-center justify-center font-black border border-emerald-300 shadow-xl select-none">
+                        <i class="fa-solid fa-bolt text-xl"></i>
+                        <span class="text-[10px]">페달</span>
+                    </button>
+                    <button id="btn-jump" class="w-16 h-12 bg-indigo-600 active:bg-indigo-700 text-white rounded-xl flex items-center justify-center font-bold text-xs shadow-lg select-none">
+                        JUMP
+                    </button>
+                </div>
+            </div>
+
+            <div class="hidden md:flex flex-col items-end gap-1.5 bg-slate-950/80 border border-slate-800 p-3.5 rounded-2xl text-[11px] text-slate-400 pointer-events-auto max-w-xs shadow-xl">
+                <h4 class="font-bold text-white text-xs mb-1"><i class="fa-solid fa-keyboard text-amber-400 mr-1"></i> 익스트림 가이드</h4>
+                <div><kbd class="px-1.5 py-0.5 bg-slate-800 text-slate-200 rounded border border-slate-700 font-mono">▲ / W</kbd> 페달링 (속도 업)</div>
+                <div><kbd class="px-1.5 py-0.5 bg-slate-800 text-slate-200 rounded border border-slate-700 font-mono">◀ / ▶</kbd> 좌우 턴 / 공중 회전 묘기</div>
+                <div><kbd class="px-1.5 py-0.5 bg-slate-800 text-slate-200 rounded border border-slate-700 font-mono">Space</kbd> 도약대에서 순간 도약!</div>
+                <div class="mt-1 border-t border-slate-800 pt-1 text-yellow-400 font-medium">※ 주행 선로 밸런스가 패치되어 이제 절벽 밖으로 밀려나도 쉽게 뒤집히지 않습니다!</div>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="garage-modal" class="hidden fixed inset-0 z-20 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+            <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/50">
+                <div class="flex items-center gap-3">
+                    <div class="bg-amber-500 p-2 rounded-xl text-slate-950">
+                        <i class="fa-solid fa-bicycle text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-2xl font-black tracking-tight">자전거 차고</h3>
+                        <p class="text-xs text-slate-400">S자 험난한 오프로드를 주행할 전용 머신을 구입하세요.</p>
+                    </div>
+                </div>
+                <button id="garage-close-btn" class="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <div id="bike-list-container" class="p-6 overflow-y-auto max-h-[60vh] grid grid-cols-1 md:grid-cols-2 gap-4">
+                </div>
+
+            <div class="p-6 border-t border-slate-800 bg-slate-950/50 flex justify-between items-center">
+                <div class="text-xs text-slate-400">
+                    <i class="fa-solid fa-info-circle mr-1"></i> 새 바이크를 해제하면 즉시 로드됩니다.
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-slate-400 font-bold">보유 자금:</span>
+                    <span class="text-emerald-400 font-black text-lg" id="garage-cash-text">$0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="upgrade-modal" class="hidden fixed inset-0 z-20 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+            <div class="p-6 border-b border-slate-800 flex justify-between items-center bg-slate-950/50">
+                <div class="flex items-center gap-3">
+                    <div class="bg-yellow-500 p-2 rounded-xl text-slate-950">
+                        <i class="fa-solid fa-wrench text-xl"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-black">성능 강화</h3>
+                        <p class="text-xs text-slate-400">획득한 돈으로 타이어 접지 및 서스펜션을 업그레이드 하세요.</p>
+                    </div>
+                </div>
+                <button id="upgrade-close-btn" class="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-6 flex flex-col gap-5">
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between text-sm">
+                        <span class="font-bold flex items-center gap-1.5 text-slate-200">
+                            <i class="fa-solid fa-gauge-high text-amber-500"></i> 엔진 가속력 (Speed)
+                        </span>
+                        <span id="speed-level-text" class="text-amber-400 font-extrabold">Lv. 1 / 5</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden flex">
+                        <div id="speed-progress" class="bg-gradient-to-r from-amber-500 to-yellow-400 h-full transition-all" style="width: 20%"></div>
+                    </div>
+                    <div class="flex justify-between items-center mt-1">
+                        <span class="text-xs text-slate-400" id="speed-stat-text">속력: 15m/s</span>
+                        <button id="buy-upgrade-speed" class="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-lg transition active:scale-95 flex items-center gap-1">
+                            강화 <span id="speed-cost-text">$100</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between text-sm">
+                        <span class="font-bold flex items-center gap-1.5 text-slate-200">
+                            <i class="fa-solid fa-shield-halved text-emerald-500"></i> 낙하 충격 감쇠 (Suspension)
+                        </span>
+                        <span id="suspension-level-text" class="text-emerald-400 font-extrabold">Lv. 1 / 5</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden flex">
+                        <div id="suspension-progress" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full transition-all" style="width: 20%"></div>
+                    </div>
+                    <div class="flex justify-between items-center mt-1">
+                        <span class="text-xs text-slate-400" id="suspension-stat-text">추락 한계: 8m</span>
+                        <button id="buy-upgrade-suspension" class="px-3 py-1 bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-black rounded-lg transition active:scale-95 flex items-center gap-1">
+                            강화 <span id="suspension-cost-text">$120</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex justify-between text-sm">
+                        <span class="font-bold flex items-center gap-1.5 text-slate-200">
+                            <i class="fa-solid fa-arrows-spin text-indigo-400"></i> 핸들 스티어링 & 플립 (Agility)
+                        </span>
+                        <span id="agility-level-text" class="text-indigo-400 font-extrabold">Lv. 1 / 5</span>
+                    </div>
+                    <div class="w-full bg-slate-800 h-2.5 rounded-full overflow-hidden flex">
+                        <div id="agility-progress" class="bg-gradient-to-r from-indigo-500 to-purple-400 h-full transition-all" style="width: 20%"></div>
+                    </div>
+                    <div class="flex justify-between items-center mt-1">
+                        <span class="text-xs text-slate-400" id="agility-stat-text">민첩율: 1.0x</span>
+                        <button id="buy-upgrade-agility" class="px-3 py-1 bg-indigo-500 hover:bg-indigo-600 text-slate-950 text-xs font-black rounded-lg transition active:scale-95 flex items-center gap-1">
+                            강화 <span id="agility-cost-text">$150</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-6 border-t border-slate-800 bg-slate-950/50 flex justify-between items-center">
+                <span class="text-xs text-slate-400">강화하면 격렬한 주행 제어가 쉬워집니다.</span>
+                <div class="flex items-center gap-1">
+                    <span class="text-xs text-slate-400 font-bold">보유 자금:</span>
+                    <span class="text-emerald-400 font-black text-lg" id="upgrade-cash-text">$0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 게임 핵심 상태 ---
+        const GAME = {
+            cash: 500,
+            score: 0,
+            bestScore: 0,
+            distance: 0,
+            currentBikeIndex: 0,
+            upgrades: {
+                speed: 1,
+                suspension: 1,
+                agility: 1
+            },
+            isCrashed: false,
+            isRestarting: false,
+            maxUpgradeLevel: 5,
+            crashTimeCounter: 0
+        };
+
+        // 완벽 고정할 최초 시작 위치 정보 정의
+        const INITIAL_SPAWN = {
+            x: 15,
+            z: 0, // 초기화 단계에서 계산됨
+            y: 0  // 초기화 단계에서 계산됨
+        };
+
+        // 자전거 목록
+        const BIKES = [
+            {
+                id: "rookie_trail",
+                name: "루키 트레일러 (기본형)",
+                desc: "기본적인 핸들링을 갖춘 하드테일 크로스컨트리.",
+                price: 0,
+                color: 0x3b82f6, 
+                accentColor: 0xef4444, 
+                baseSpeed: 18,
+                baseSuspension: 25, // 한계 기본값 대폭 상향으로 안정성 확보
+                baseAgility: 1.0,
+                purchased: true
+            },
+            {
+                id: "forest_runner",
+                name: "포레스트 터너",
+                desc: "코너 접지력이 대폭 설계된 하이퍼 턴 카본 바이크.",
+                price: 350,
+                color: 0x10b981, 
+                accentColor: 0xf59e0b, 
+                baseSpeed: 24,
+                baseSuspension: 35,
+                baseAgility: 1.3,
+                purchased: false
+            },
+            {
+                id: "downhill_demon",
+                name: "다운힐 코나몬 (최상급)",
+                desc: "극한의 코너각도와 도약을 위해 튜닝된 듀얼서스펜션 몬스터.",
+                price: 800,
+                color: 0xe11d48, 
+                accentColor: 0xfacc15, 
+                baseSpeed: 30,
+                baseSuspension: 45,
+                baseAgility: 1.6,
+                purchased: false
+            }
+        ];
+
+        const UPGRADE_COSTS = {
+            speed: [0, 150, 300, 500, 800],
+            suspension: [0, 180, 320, 550, 900],
+            agility: [0, 200, 350, 600, 1000]
+        };
+
+        // --- Three.js 핵심 선언 ---
+        let scene, camera, renderer;
+        let bikeGroup, frontWheel, backWheel;
+        let terrainMesh;
+
+        // 물리 제어 엔진 뼈대
+        let bikePos = new THREE.Vector3(15, 0, 0); 
+        let bikeVel = new THREE.Vector3(7, 0, 0);  
+        let bikeRotZ = 0; 
+        let bikeRotY = 0; 
+        let bikeAngularVel = 0; 
+
+        let gravity = -18; // 중력을 아주 조금 줄여 체공 안정성 부여
+        let currentSlopeNormal = new THREE.Vector3(0, 1, 0);
+        let isOnGround = true; 
+        let airTime = 0;
+        let activeTrickTime = 0;
+        let currentTrickName = "";
+        let currentTrickCombo = 1;
+
+        // 지형 규격
+        const terrainSegments = 180;
+        const terrainWidth = 6000;
+        const terrainDepth = 120; // 맵 좌우 폭을 넓혀 덜 떨어지게 수정
+
+        const keys = {
+            forward: false,
+            left: false,
+            right: false,
+            jump: false
+        };
+
+        function getTrackCenterZ(x) {
+            return Math.sin(x * 0.02) * 12 + Math.cos(x * 0.007) * 8;
+        }
+
+        function getTerrainHeight(x, z = 0) {
+            let h = 0;
+            h -= x * 0.05; // 전체적인 급하강 경사도 소폭 축소
+            h += Math.sin(x * 0.002) * 40;
+
+            if (x % 140 > 110 && x % 140 < 130) {
+                let rampFactor = Math.sin(((x % 140) - 110) / 20 * Math.PI);
+                h += rampFactor * 11;
+            }
+
+            let distFromCenter = Math.abs(z - getTrackCenterZ(x));
+            if (distFromCenter > 8.5) { // 도로 안전 영역을 5.5m에서 8.5m로 대폭 증가
+                let cliffWeight = (distFromCenter - 8.5);
+                h -= cliffWeight * cliffWeight * 0.2; // 낭떠러지 낙하 경사각을 완만하게 튜닝하여 튕김 완화
+            } else {
+                h += Math.sin(x * 0.2) * 0.2;
+            }
+
+            return h;
+        }
+
+        function getTerrainNormal(x, z = 0) {
+            const delta = 0.5;
+            let hL = getTerrainHeight(x - delta, z);
+            let hR = getTerrainHeight(x + delta, z);
+            let hD = getTerrainHeight(x, z - delta);
+            let hU = getTerrainHeight(x, z + delta);
+            
+            let normal = new THREE.Vector3(hL - hR, delta * 2, hD - hU);
+            normal.normalize();
+            return normal;
+        }
+
+        // --- 초기화 ---
+        window.onload = function() {
+            initGameData();
+            initThree();
+            buildScene();
+
+            // 최초 고정 시작위치 초기 셋업
+            INITIAL_SPAWN.z = getTrackCenterZ(INITIAL_SPAWN.x);
+            INITIAL_SPAWN.y = getTerrainHeight(INITIAL_SPAWN.x, INITIAL_SPAWN.z);
+
+            bikePos.copy(new THREE.Vector3(INITIAL_SPAWN.x, INITIAL_SPAWN.y, INITIAL_SPAWN.z));
+            bikeVel.set(6, 0, 0); 
+            isOnGround = true;
+
+            setupControls();
+            updateShopUI();
+            updateUpgradeUI();
+            
+            animate();
+        };
+
+        function initGameData() {
+            updateCashDisplay();
+        }
+
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xa5f3fc); 
+            scene.fog = new THREE.FogExp2(0xa5f3fc, 0.005);
+
+            camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 1000);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+            scene.add(ambientLight);
+
+            const hemiLight = new THREE.HemisphereLight(0xffffff, 0x825a2c, 0.55);
+            hemiLight.position.set(0, 300, 0);
+            scene.add(hemiLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfffae6, 1.3);
+            sunLight.position.set(150, 400, 100);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 1024;
+            sunLight.shadow.mapSize.height = 1024;
+            scene.add(sunLight);
+
+            window.addEventListener('resize', onWindowResize, false);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function buildScene() {
+            createWindingTerrain();
+            createBike();
+            createOutdoorNatureAssets();
+        }
+
+        function createWindingTerrain() {
+            const widthSegments = terrainSegments;
+            const depthSegments = 24;
+            
+            const geom = new THREE.PlaneGeometry(terrainWidth, terrainDepth, widthSegments, depthSegments);
+            geom.rotateX(-Math.PI / 2); 
+
+            const posAttr = geom.attributes.position;
+            const colors = [];
+
+            for (let i = 0; i < posAttr.count; i++) {
+                let x = posAttr.getX(i) + terrainWidth / 2;
+                let z = posAttr.getZ(i);
+
+                let y = getTerrainHeight(x, z);
+                posAttr.setY(i, y);
+                posAttr.setX(i, x); 
+
+                let distFromCenter = Math.abs(z - getTrackCenterZ(x));
+                if (distFromCenter < 8.0) {
+                    colors.push(0.72, 0.58, 0.44); 
+                } else if (distFromCenter < 12.0) {
+                    colors.push(0.45, 0.60, 0.35);
+                } else if (distFromCenter < 25.0) {
+                    colors.push(0.28, 0.52, 0.22);
+                } else {
+                    colors.push(0.48, 0.45, 0.45);
+                }
+            }
+            geom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geom.computeVertexNormals();
+
+            const terrainMat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.95,
+                metalness: 0.02,
+                flatShading: true
+            });
+
+            terrainMesh = new THREE.Mesh(geom, terrainMat);
+            terrainMesh.receiveShadow = true;
+            scene.add(terrainMesh);
+
+            createRailingCones();
+        }
+
+        function createRailingCones() {
+            const markerCount = 150;
+            const coneGeom = new THREE.ConeGeometry(0.25, 0.9, 4);
+            const coneMat = new THREE.MeshStandardMaterial({ color: 0xff5722, roughness: 0.6 }); 
+
+            for (let i = 0; i < markerCount; i++) {
+                let x = (terrainWidth / markerCount) * i;
+                if (x < 25) continue;
+                
+                let centerZ = getTrackCenterZ(x);
+                for (let side of [-7.8, 7.8]) {
+                    const cone = new THREE.Mesh(coneGeom, coneMat);
+                    let z = centerZ + side;
+                    let y = getTerrainHeight(x, z);
+                    cone.position.set(x, y + 0.45, z);
+                    scene.add(cone);
+                }
+            }
+        }
+
+        function createOutdoorNatureAssets() {
+            const assetCount = 250;
+            const trunkGeom = new THREE.CylinderGeometry(0.12, 0.3, 1.8, 5);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4037 });
+            const foliageGeom = new THREE.ConeGeometry(1.5, 3.8, 5);
+            const foliageMatGreen = new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.94, flatShading: true }); 
+            const rockGeom = new THREE.DodecahedronGeometry(1.6, 0);
+            const rockMat = new THREE.MeshStandardMaterial({ color: 0x78909c, roughness: 0.8, flatShading: true });
+
+            for (let i = 0; i < assetCount; i++) {
+                let x = Math.random() * (terrainWidth - 150) + 75;
+                let centerZ = getTrackCenterZ(x);
+                let zSign = Math.random() > 0.5 ? 1 : -1;
+                let z = centerZ + zSign * (Math.random() * 30 + 12.0); 
+                let y = getTerrainHeight(x, z);
+
+                if (Math.random() > 0.5) {
+                    const tree = new THREE.Group();
+                    const trunk = new THREE.Mesh(trunkGeom, trunkMat);
+                    trunk.position.y = 0.9;
+                    tree.add(trunk);
+                    const foliage = new THREE.Mesh(foliageGeom, foliageMatGreen);
+                    foliage.position.y = 2.8;
+                    tree.add(foliage);
+                    tree.position.set(x, y, z);
+                    scene.add(tree);
+                } else {
+                    const rock = new THREE.Mesh(rockGeom, rockMat);
+                    let scale = 0.4 + Math.random() * 1.0;
+                    rock.scale.set(scale, scale, scale);
+                    rock.position.set(x, y + scale / 2, z);
+                    scene.add(rock);
+                }
+            }
+        }
+
+        function createBike() {
+            bikeGroup = new THREE.Group();
+            const bikeSpec = BIKES[GAME.currentBikeIndex];
+
+            const frameMaterial = new THREE.MeshStandardMaterial({ color: bikeSpec.color, roughness: 0.25, metalness: 0.85 });
+            const accentMaterial = new THREE.MeshStandardMaterial({ color: bikeSpec.accentColor, roughness: 0.45 });
+
+            const frameGroup = new THREE.Group();
+            const tubeGeom = new THREE.CylinderGeometry(0.06, 0.06, 1.3, 8); tubeGeom.rotateZ(Math.PI / 4);
+            const downTube = new THREE.Mesh(tubeGeom, frameMaterial); downTube.position.set(0, 0.4, 0); frameGroup.add(downTube);
+            const topTube = new THREE.Mesh(tubeGeom, frameMaterial); topTube.rotation.z = -Math.PI / 5; topTube.position.set(0.1, 0.7, 0); frameGroup.add(topTube);
+            
+            const barGeom = new THREE.CylinderGeometry(0.04, 0.04, 1.25, 8); barGeom.rotateX(Math.PI / 2);
+            const handlebar = new THREE.Mesh(barGeom, accentMaterial); handlebar.position.set(0.7, 1.1, 0); frameGroup.add(handlebar);
+            bikeGroup.add(frameGroup);
+
+            const wheelGeom = new THREE.TorusGeometry(0.5, 0.08, 6, 24);
+            const wheelMaterial = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.95 });
+
+            frontWheel = new THREE.Group(); frontWheel.add(new THREE.Mesh(wheelGeom, wheelMaterial)); frontWheel.position.set(0.85, 0.1, 0); bikeGroup.add(frontWheel);
+            backWheel = new THREE.Group(); backWheel.add(new THREE.Mesh(wheelGeom, wheelMaterial)); backWheel.position.set(-0.85, 0.1, 0); bikeGroup.add(backWheel);
+
+            const rider = createRiderFigure(); bikeGroup.add(rider);
+            scene.add(bikeGroup);
+        }
+
+        function createRiderFigure() {
+            const riderGroup = new THREE.Group(); riderGroup.name = "rider";
+            const suitMat = new THREE.MeshStandardMaterial({ color: 0x27272a }); 
+            const headGeom = new THREE.SphereGeometry(0.18, 8, 8);
+            const head = new THREE.Mesh(headGeom, suitMat); head.position.set(0.15, 1.5, 0); riderGroup.add(head);
+            const torsoGeom = new THREE.CylinderGeometry(0.18, 0.12, 0.8, 6); const torso = new THREE.Mesh(torsoGeom, suitMat); torso.position.set(-0.15, 1.1, 0); torso.rotation.z = 0.5; riderGroup.add(torso);
+            return riderGroup;
+        }
+
+        function applyBikeModelChange() {
+            scene.remove(bikeGroup);
+            createBike();
+        }
+
+        // --- 조작 인터페이스 맵핑 ---
+        function setupControls() {
+            window.addEventListener('keydown', (e) => {
+                if (GAME.isCrashed || GAME.isRestarting) return;
+                switch(e.key.toLowerCase()) {
+                    case 'arrowup':
+                    case 'w': keys.forward = true; break;
+                    case 'arrowleft':
+                    case 'a': keys.left = true; break;
+                    case 'arrowright':
+                    case 'd': keys.right = true; break;
+                    case ' ': keys.jump = true; break;
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                switch(e.key.toLowerCase()) {
+                    case 'arrowup':
+                    case 'w': keys.forward = false; break;
+                    case 'arrowleft':
+                    case 'a': keys.left = false; break;
+                    case 'arrowright':
+                    case 'd': keys.right = false; break;
+                    case ' ': keys.jump = false; break;
+                }
+            });
+
+            // 모바일 패드 바인딩
+            document.getElementById('btn-left').addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
+            document.getElementById('btn-left').addEventListener('touchend', () => { keys.left = false; });
+            document.getElementById('btn-right').addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
+            document.getElementById('btn-right').addEventListener('touchend', () => { keys.right = false; });
+            document.getElementById('btn-pedal').addEventListener('touchstart', (e) => { e.preventDefault(); keys.forward = true; });
+            document.getElementById('btn-pedal').addEventListener('touchend', () => { keys.forward = false; });
+            document.getElementById('btn-jump').addEventListener('touchstart', (e) => { e.preventDefault(); keys.jump = true; });
+            document.getElementById('btn-jump').addEventListener('touchend', () => { keys.jump = false; });
+
+            // 모달 및 리셋 버튼 연동
+            document.getElementById('garage-toggle-btn').addEventListener('click', () => { updateShopUI(); document.getElementById('garage-modal').classList.remove('hidden'); });
+            document.getElementById('garage-close-btn').addEventListener('click', () => { document.getElementById('garage-modal').classList.add('hidden'); });
+            document.getElementById('upgrade-toggle-btn').addEventListener('click', () => { updateUpgradeUI(); document.getElementById('upgrade-modal').classList.remove('hidden'); });
+            document.getElementById('upgrade-close-btn').addEventListener('click', () => { document.getElementById('upgrade-modal').classList.add('hidden'); });
+
+            // 충돌 시 리셋 버튼
+            document.getElementById('restart-btn').addEventListener('click', () => { triggerReset(); });
+
+            // ★ 언제든지 처음 위치로 돌아가는 수동 리셋 버튼 이벤트 등록 ★
+            document.getElementById('manual-reset-btn').addEventListener('click', () => {
+                triggerReset();
+            });
+        }
+
+        // --- 애니메이션 루프 및 완화된 물리 제어 ---
+        let lastTime = 0;
+        function animate(timestamp = 0) {
+            requestAnimationFrame(animate);
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.03); 
+            lastTime = timestamp;
+
+            if (!GAME.isCrashed) {
+                updatePhysics(dt);
+                checkTrickDetection(dt);
+            } else {
+                if (!GAME.isRestarting) {
+                    GAME.crashTimeCounter -= dt;
+                    if (GAME.crashTimeCounter <= 0) {
+                        triggerReset(); // 2초 후 완벽하게 처음지점으로 리스폰
+                    } else {
+                        document.getElementById('respawn-timer-text').innerHTML = 
+                            `<i class="fa-solid fa-clock-rotate-left mr-1"></i> ${Math.max(0, GAME.crashTimeCounter).toFixed(1)}초 후 자동으로 복귀합니다...`;
+                    }
+                }
+            }
+            updateDynamicCamera(timestamp);
+            renderer.render(scene, camera);
+        }
+
+        function updatePhysics(dt) {
+            const bikeSpec = BIKES[GAME.currentBikeIndex];
+            const maxSpeedStat = bikeSpec.baseSpeed + (GAME.upgrades.speed * 2.8);
+            const suspensionStat = bikeSpec.baseSuspension + (GAME.upgrades.suspension * 3.0); // 충격 흡수 효과 증가
+            const agilityStat = bikeSpec.baseAgility * (1.0 + (GAME.upgrades.agility * 0.16));
+
+            bikeVel.y += gravity * dt;
+
+            let idealZ = getTrackCenterZ(bikePos.x);
+            let distFromCenter = Math.abs(bikePos.z - idealZ);
+
+            if (distFromCenter > 8.2) {
+                document.getElementById('track-warning').classList.remove('hidden');
+            } else {
+                document.getElementById('track-warning').classList.add('hidden');
+            }
+
+            if (isOnGround) {
+                if (keys.forward) {
+                    let slopeRight = new THREE.Vector3(1, 0, 0).projectOnPlane(currentSlopeNormal).normalize();
+                    bikeVel.addScaledVector(slopeRight, maxSpeedStat * 1.5 * dt);
+                }
+
+                let turnDirection = 0;
+                if (keys.left) turnDirection = 1;
+                if (keys.right) turnDirection = -1;
+
+                bikeVel.z += turnDirection * 16 * agilityStat * dt;
+                bikeVel.z *= 0.85; 
+
+                let targetTurnY = Math.atan2(bikeVel.z, Math.max(1, bikeVel.x));
+                bikeRotY = THREE.MathUtils.lerp(bikeRotY, targetTurnY, 10 * dt);
+                bikeVel.x *= 0.985;
+
+                // 지면 각도 보정을 대폭 보강하여 바닥에 붙어갈 때 불필요한 뒤집힘 현상 전면 차단
+                let targetSlopeAngle = Math.atan2(currentSlopeNormal.y, currentSlopeNormal.x) - Math.PI / 2;
+                bikeRotZ = THREE.MathUtils.lerp(bikeRotZ, targetSlopeAngle, 12 * dt);
+
+                if (keys.jump) {
+                    bikeVel.y = 12.0;
+                    bikePos.y += 0.25;
+                    isOnGround = false;
+                    keys.jump = false;
+                }
+            } else {
+                if (keys.left) {
+                    bikeAngularVel += 14 * agilityStat * dt;
+                } else if (keys.right) {
+                    bikeAngularVel -= 14 * agilityStat * dt;
+                } else {
+                    bikeAngularVel *= 0.95;
+                }
+                bikeAngularVel = THREE.MathUtils.clamp(bikeAngularVel, -12, 12);
+                bikeRotZ += bikeAngularVel * dt; 
+                bikeVel.x *= 0.993;
+            }
+
+            bikePos.addScaledVector(bikeVel, dt);
+
+            if (bikePos.x > terrainWidth - 80) {
+                triggerReset(); // 코스 끝에 도달 시 처음으로 안전 리셋
+            }
+
+            let terrainY = getTerrainHeight(bikePos.x, bikePos.z);
+            currentSlopeNormal = getTerrainNormal(bikePos.x, bikePos.z);
+
+            if (bikePos.y <= terrainY + 0.15) {
+                let fallImpactSpeed = Math.abs(bikeVel.y);
+                bikePos.y = terrainY;
+
+                if (bikeVel.y < 0) {
+                    bikeVel.projectOnPlane(currentSlopeNormal);
+                }
+
+                if (!isOnGround) {
+                    isOnGround = true;
+
+                    let targetSlopeAngle = Math.atan2(currentSlopeNormal.y, currentSlopeNormal.x) - Math.PI / 2;
+                    let angleDifference = Math.abs(bikeRotZ - targetSlopeAngle);
+                    angleDifference = Math.min(angleDifference, Math.PI * 2 - angleDifference);
+
+                    // 착지 실패 판정 범위를 0.85라디안 -> 1.4라디안으로 대폭 넓혀 웬만큼 기울어져도 안 터지게 조절
+                    // 서스펜션 한계 충격 강도를 대폭 높여 억까 의문사 격파
+                    if (fallImpactSpeed > suspensionStat || angleDifference > 1.4) {
+                        triggerCrash();
+                    } else {
+                        finishActiveTricks();
+                    }
+                }
+            } else {
+                isOnGround = false;
+                airTime += dt;
+            }
+
+            bikeGroup.position.copy(bikePos);
+            let rollAngle = -bikeVel.z * 0.04; 
+            bikeGroup.rotation.set(rollAngle, bikeRotY, bikeRotZ);
+
+            let wRotationSpeed = (bikeVel.x / 0.5) * dt;
+            frontWheel.rotation.z -= wRotationSpeed;
+            backWheel.rotation.z -= wRotationSpeed;
+
+            GAME.distance = Math.floor(bikePos.x);
+            document.getElementById('speed-val').innerText = Math.max(0, Math.floor(bikeVel.x * 2.2));
+            document.getElementById('distance-val').innerText = GAME.distance;
+        }
+
+        function checkTrickDetection(dt) {
+            const trickLabel = document.getElementById('air-trick-text');
+            const comboLabel = document.getElementById('air-combo-multiplier');
+
+            if (!isOnGround) {
+                activeTrickTime += dt;
+                if (Math.abs(bikeAngularVel) > 4.5) {
+                    currentTrickName = bikeAngularVel > 0 ? "BACKFLIP" : "FRONTFLIP";
+                    currentTrickCombo = 1 + Math.floor(activeTrickTime * 1.5);
+                    trickLabel.innerText = currentTrickName;
+                    comboLabel.innerText = `x${currentTrickCombo} Combo`;
+                    trickLabel.style.opacity = "1";
+                    comboLabel.style.opacity = "1";
+                }
+            } else {
+                if (trickLabel.style.opacity === "1") {
+                    setTimeout(() => {
+                        trickLabel.style.opacity = "0";
+                        comboLabel.style.opacity = "0";
+                    }, 1000);
+                }
+            }
+        }
+
+        function finishActiveTricks() {
+            if (activeTrickTime > 0.6 && currentTrickName !== "") {
+                let basePoints = Math.floor(activeTrickTime * 180);
+                GAME.score += basePoints * currentTrickCombo;
+                GAME.cash += Math.floor(basePoints * 0.4 * currentTrickCombo);
+                document.getElementById('score-val').innerText = GAME.score;
+                updateCashDisplay();
+            }
+            activeTrickTime = 0;
+            currentTrickName = "";
+            currentTrickCombo = 1;
+        }
+
+        function updateDynamicCamera(timestamp) {
+            let speedZoom = THREE.MathUtils.clamp(bikeVel.x * 0.08, 0, 5.0);
+            let targetCamPos = new THREE.Vector3(
+                bikePos.x - 7.5 - speedZoom, 
+                bikePos.y + 4.5, 
+                bikePos.z + (bikeVel.z * -0.2)
+            );
+            camera.position.lerp(targetCamPos, 0.12);
+            camera.lookAt(new THREE.Vector3(bikePos.x + 3.5, bikePos.y + 0.5, bikePos.z));
+        }
+
+        function triggerCrash() {
+            GAME.isCrashed = true;
+            GAME.crashTimeCounter = 2.0; 
+            
+            bikeRotZ = Math.PI / 2;
+            bikeAngularVel = 0;
+            bikeVel.set(0, 0, 0);
+
+            const rider = bikeGroup.getObjectByName("rider");
+            if (rider) { rider.rotation.x = 1.0; rider.position.y = 0.4; }
+
+            document.getElementById('respawn-timer-text').innerHTML = `<i class="fa-solid fa-clock-rotate-left mr-1"></i> 2.0초 후 자동으로 복귀합니다...`;
+            document.getElementById('crash-overlay').classList.remove('hidden');
+        }
+
+        // ★ 자동/수동 리셋 시 이전 체크포인트가 아니라 무조건 '완벽한 맨 처음 지점'으로 리스폰 하도록 고정 변경 ★
+        function triggerReset() {
+            if (GAME.isRestarting) return;
+            GAME.isRestarting = true;
+
+            document.getElementById('crash-overlay').classList.add('hidden');
+
+            // 지정해 둔 고정 처음위치(INITIAL_SPAWN) 값 강제 덮어쓰기
+            bikePos.set(INITIAL_SPAWN.x, INITIAL_SPAWN.y, INITIAL_SPAWN.z);
+            bikeVel.set(6, 0, 0); 
+            bikeRotZ = 0;
+            bikeRotY = 0;
+            bikeAngularVel = 0;
+            isOnGround = true; 
+            airTime = 0;
+            activeTrickTime = 0;
+            currentTrickName = "";
+            
+            const rider = bikeGroup.getObjectByName("rider");
+            if (rider) {
+                rider.rotation.set(0, 0, 0);
+                rider.position.set(0, 0, 0);
+            }
+
+            setTimeout(() => {
+                GAME.isCrashed = false;
+                GAME.isRestarting = false;
+            }, 300);
+        }
+
+        function updateCashDisplay() {
+            document.getElementById('cash-val').innerText = GAME.cash;
+            document.getElementById('garage-cash-text').innerText = `$${GAME.cash}`;
+            document.getElementById('upgrade-cash-text').innerText = `$${GAME.cash}`;
+        }
+
+        // --- 자전거 상점 및 차고 UI ---
+        function updateShopUI() {
+            const container = document.getElementById('bike-list-container');
+            container.innerHTML = ""; 
+            BIKES.forEach((bike, index) => {
+                const isSelected = (GAME.currentBikeIndex === index);
+                const card = document.createElement('div');
+                card.className = `p-4 rounded-2xl border flex flex-col justify-between ${isSelected ? 'bg-slate-800 border-amber-500' : 'bg-slate-950/70 border-slate-800'}`;
+                card.innerHTML = `
+                    <div class="flex flex-col gap-1 mb-2">
+                        <h4 class="font-extrabold text-white text-sm">${bike.name}</h4>
+                        <p class="text-[11px] text-slate-400">${bike.desc}</p>
+                    </div>
+                    ${bike.purchased 
+                        ? isSelected ? `<span class="text-xs font-bold text-amber-400 text-center w-full bg-amber-500/10 py-1 rounded">선택됨</span>` : `<button onclick="selectBike(${index})" class="bg-slate-700 py-1 text-xs font-bold rounded">선택하기</button>`
+                        : `<button onclick="buyBike(${index})" class="bg-emerald-500 text-slate-950 py-1 text-xs font-black rounded">구매 ($${bike.price})</button>`
+                    }
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        window.selectBike = function(index) { GAME.currentBikeIndex = index; applyBikeModelChange(); updateShopUI(); };
+        window.buyBike = function(index) {
+            if (GAME.cash >= BIKES[index].price) { GAME.cash -= BIKES[index].price; BIKES[index].purchased = true; GAME.currentBikeIndex = index; applyBikeModelChange(); updateShopUI(); updateCashDisplay(); }
+        };
+
+        // --- 파츠 강화 UI ---
+        function updateUpgradeUI() {
+            document.getElementById('speed-level-text').innerText = `Lv. ${GAME.upgrades.speed}`;
+            document.getElementById('speed-progress').style.width = `${(GAME.upgrades.speed / 5) * 100}%`;
+            document.getElementById('suspension-level-text').innerText = `Lv. ${GAME.upgrades.suspension}`;
+            document.getElementById('suspension-progress').style.width = `${(GAME.upgrades.suspension / 5) * 100}%`;
+            document.getElementById('agility-level-text').innerText = `Lv. ${GAME.upgrades.agility}`;
+            document.getElementById('agility-progress').style.width = `${(GAME.upgrades.agility / 5) * 100}%`;
+            updateCashDisplay();
+        }
+
+        function purchaseUpgrade(type, cost) {
+            if (GAME.cash >= cost && GAME.upgrades[type] < 5) { GAME.cash -= cost; GAME.upgrades[type]++; updateUpgradeUI(); }
+        }
+    </script>
+</body>
+</html>
